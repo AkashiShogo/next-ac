@@ -35,9 +35,11 @@ test("広い画面の Overview は2列：左に Progress と In Progress、右�
   // Next は Progress と同じ高さの段で、右側
   expect(Math.abs(next.y - progress.y)).toBeLessThan(16);
   expect(next.x).toBeGreaterThan(progress.x + 300);
-  // In Progress は Progress の下（左の列）
+  // In Progress は Progress の下（左の列）。見出しの文字は WA バッジのぶん右にずれるので、枠（section）の左端で比べる
   expect(inProgress.y).toBeGreaterThan(progress.y);
-  expect(Math.abs(inProgress.x - progress.x)).toBeLessThan(16);
+  const sectionX = async (text: string) =>
+    (await heading(page, text).locator("xpath=ancestor::section[1]").boundingBox())!.x;
+  expect(Math.abs((await sectionX("In Progress")) - (await sectionX("Progress")))).toBeLessThan(16);
 });
 
 test("狭い画面の Overview は今までどおり縦並び", async ({ page }) => {
