@@ -31,7 +31,7 @@ const fakeApi = (all: KenkoooSubmission[]) =>
 
 const run = (all: KenkoooSubmission[], cache: SubmissionCache | null, nowMs: number) => {
   const fetchPage = fakeApi(all);
-  const sleep = vi.fn(async () => {});
+  const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
   const onProgress = vi.fn();
   const result = syncSubmissions({ userId: "tester", cache, fetchPage, sleep, now: () => nowMs, onProgress });
   return { result, fetchPage, sleep, onProgress };
@@ -53,7 +53,8 @@ describe("syncSubmissions：初回（保存なし）", () => {
   it("0 から取り始め、500件のあいだは続きを取り、500件未満で止まる", async () => {
     const { result, fetchPage } = run(all, null, 1_000_000_000);
     const cache = await result;
-    expect(fetchPage.mock.calls.map((c) => c[1])).toEqual([0, 10_499, 10_999]);
+    // 次のページは前のページの最後の時刻から（+1 しない）
+    expect(fetchPage.mock.calls.map((c) => c[1])).toEqual([0, 10_499, 10_998]);
     expect(cache.submissions).toHaveLength(1200);
   });
 
@@ -67,7 +68,8 @@ describe("syncSubmissions：初回（保存なし）", () => {
   it("ページを取るたびに、それまでの分で途中経過を知らせる", async () => {
     const { result, onProgress } = run(all, null, 1_000_000_000);
     await result;
-    expect(onProgress.mock.calls.map((c) => (c[0] as SubmissionCache).submissions.length)).toEqual([500, 1000, 1200]);
+    // 2ページ目の先頭は1ページ目の最後と同じ提出なので、増えるのは499件
+    expect(onProgress.mock.calls.map((c) => (c[0] as SubmissionCache).submissions.length)).toEqual([500, 999, 1200]);
   });
 
   it("ページの境界で同じ時刻の提出をとりこぼさず、重複も残さない", async () => {
