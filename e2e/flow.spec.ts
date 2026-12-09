@@ -7,10 +7,13 @@ const LANDING_COPY = "精進に、迷いはいらない。";
 const storedId = (page: Page) => page.evaluate((k) => localStorage.getItem(k), STORAGE_KEY);
 const idButton = (page: Page) => page.locator('button[title="ID変更"]');
 
+// #12: ID の入力欄はヘッダーに常設する
+const headerIdInput = (page: Page) => page.locator("header form input");
+
 async function enterId(page: Page, id: string) {
   await page.goto("/");
-  await page.locator("form input").fill(id);
-  await page.locator("form input").press("Enter");
+  await headerIdInput(page).fill(id);
+  await headerIdInput(page).press("Enter");
   await expect(idButton(page)).toHaveText(id);
   await expect(page.getByText("読み込み中")).toHaveCount(0);
 }
@@ -19,11 +22,27 @@ test.beforeEach(async ({ page }) => {
   await mockApi(page);
 });
 
-test("ID 未入力のときは紹介と入力フォームを表示する", async ({ page }) => {
+test("ID 未入力でも、最初から問題一覧を表示する（#12）", async ({ page }) => {
   await page.goto("/");
+  await expect(headerIdInput(page)).toBeVisible();
+  await expect(idButton(page)).toHaveCount(0);
+  await expect(page.getByText(LANDING_COPY)).toHaveCount(0);
+
+  // Overview：全問題が未着手。おすすめ（Next）に易しい問題が出る
+  await expect(page.getByRole("tab", { name: "Overview" })).toBeVisible();
+  await expect(page.locator("main")).toContainText("Problem A100");
+
+  // Log：問題一覧が出て、状態はすべて未着手
+  await page.getByRole("tab", { name: "Log" }).click();
+  const rows = page.locator("main table tbody tr");
+  await expect(rows).toHaveCount(2);
+  await expect(page.locator("main table")).not.toContainText("AC");
+  await expect(page.locator("main table")).not.toContainText("WA");
+});
+
+test("紹介文はガイドページにある（#12）", async ({ page }) => {
+  await page.goto("/guide");
   await expect(page.getByText(LANDING_COPY)).toBeVisible();
-  await expect(page.getByText("登録不要")).toBeVisible();
-  await expect(page.locator("form input")).toBeVisible();
 });
 
 test("ID を入力するとダッシュボードを表示し、リロード後も ID が残る", async ({ page }) => {
@@ -91,7 +110,10 @@ test("ID を変更・リセットできる", async ({ page }) => {
   await expect(idButton(page)).toHaveText("tester2");
   expect(await storedId(page)).toBe("tester2");
 
+  // リセットしても問題一覧の画面のまま、ヘッダーの入力欄に戻る（#12）
   await page.locator('button[title="リセット"]').click();
-  await expect(page.getByText(LANDING_COPY)).toBeVisible();
+  await expect(headerIdInput(page)).toBeVisible();
+  await expect(idButton(page)).toHaveCount(0);
+  await expect(page.getByText(LANDING_COPY)).toHaveCount(0);
   expect(await storedId(page)).toBeNull();
 });
