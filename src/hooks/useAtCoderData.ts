@@ -77,12 +77,13 @@ export function useAtCoderData(userId: string | null) {
   );
 
   const problems = useMemo<ProblemData[]>(() => {
-    if (!allProblems || !problemModels || !historicSubmissions) return [];
+    // ID が無いときは提出を待たずに表示する（すべて未着手 #12）
+    if (!allProblems || !problemModels || (isReady && !historicSubmissions)) return [];
 
     // historicと直近をマージ（重複はIDで除去）
     const seenIds = new Set<number>();
     const allSubs: KenkoooSubmission[] = [];
-    for (const s of [...(recentSubmissions ?? []), ...historicSubmissions]) {
+    for (const s of [...(recentSubmissions ?? []), ...(historicSubmissions ?? [])]) {
       if (!seenIds.has(s.id)) {
         seenIds.add(s.id);
         allSubs.push(s);
@@ -117,7 +118,7 @@ export function useAtCoderData(userId: string | null) {
         url: `https://atcoder.jp/contests/${p.contest_id}/tasks/${p.id}`,
       };
     });
-  }, [allProblems, problemModels, historicSubmissions, recentSubmissions, userId, optimisticAcIds]);
+  }, [allProblems, problemModels, historicSubmissions, recentSubmissions, userId, isReady, optimisticAcIds]);
 
   const tableData = useMemo(() => {
     const map = new Map<string, Record<"A" | "B" | "C", ProblemData | null>>();

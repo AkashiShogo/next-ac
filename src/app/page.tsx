@@ -1,12 +1,9 @@
 "use client";
 
 import { useState, useEffect, useSyncExternalStore } from "react";
-import Link from "next/link";
-import { Check, LayoutDashboard, TableProperties } from "lucide-react";
+import { LayoutDashboard, TableProperties } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Header } from "@/components/Header";
-import { UserIdForm } from "@/components/UserIdForm";
-import { CoffeeACIcon } from "@/components/CoffeeACIcon";
 import { TableView } from "@/components/TableView";
 import { Dashboard } from "@/components/Dashboard";
 import { FocusModal } from "@/components/FocusModal";
@@ -61,48 +58,7 @@ export default function Home() {
   // SSRとのhydration不一致を避けるため、クライアント側の準備が整うまで何も表示しない
   if (!hydrated) return null;
 
-  if (!userId) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-8 px-4">
-        {/* サービス紹介 */}
-        <div className="text-center space-y-3 max-w-sm">
-          <div className="flex flex-col items-center gap-2">
-            <CoffeeACIcon size={72} />
-            <h1 className="text-3xl font-bold tracking-tight">
-              <span className="text-slate-800 dark:text-slate-100">Next</span>
-              <span className="text-slate-400 mx-1">-</span>
-              <span className="text-[#2ecc71]">AC</span>
-            </h1>
-          </div>
-          <p className="text-lg font-medium">
-            精進に、迷いはいらない。
-          </p>
-          <p className="text-sm text-muted-foreground">
-            AtCoder Beginner Contest の A・B・C 問題に絞って、<br />未解答を整理し、次の一問をすぐ見つける。
-          </p>
-          <div className="flex flex-wrap justify-center gap-4 pt-1 text-sm text-muted-foreground">
-            {["登録不要", "ログイン不要", "無料"].map((label) => (
-              <span key={label} className="flex items-center gap-1">
-                <Check className="h-3.5 w-3.5" />
-                {label}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        <UserIdForm onSubmit={handleSetUserId} />
-
-        {/* 使い方リンク */}
-        <Link
-          href="/guide"
-          className="text-sm text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors"
-        >
-          使い方 →
-        </Link>
-      </div>
-    );
-  }
-
+  // ID が無くても最初から問題一覧を表示する（ID はヘッダーで任意入力 #12）
   return (
     <div className="h-screen overflow-hidden bg-background">
       <Header

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowLeft, PanelRight } from "lucide-react";
+import { ArrowLeft, Check, PanelRight } from "lucide-react";
+import { CoffeeACIcon } from "@/components/CoffeeACIcon";
 
 export const metadata = {
   title: "Guide | Next-AC",
@@ -16,6 +17,30 @@ export default function GuidePage() {
         <ArrowLeft className="h-3.5 w-3.5" />
         Back
       </Link>
+
+      {/* サービス紹介（#12 でトップから移した） */}
+      <section className="space-y-3">
+        <div className="flex items-center gap-2">
+          <CoffeeACIcon size={40} />
+          <span className="text-2xl font-bold tracking-tight">
+            <span className="text-slate-800 dark:text-slate-100">Next</span>
+            <span className="text-slate-400 mx-1">-</span>
+            <span className="text-[#2ecc71]">AC</span>
+          </span>
+        </div>
+        <p className="text-lg font-medium">精進に、迷いはいらない。</p>
+        <p className="text-sm text-muted-foreground">
+          AtCoder Beginner Contest の A・B・C 問題に絞って、<br />未解答を整理し、次の一問をすぐ見つける。
+        </p>
+        <div className="flex flex-wrap gap-4 pt-1 text-sm text-muted-foreground">
+          {["登録不要", "ログイン不要", "無料"].map((label) => (
+            <span key={label} className="flex items-center gap-1">
+              <Check className="h-3.5 w-3.5" />
+              {label}
+            </span>
+          ))}
+        </div>
+      </section>
 
       <div className="space-y-1">
         <h1 className="text-2xl font-bold">使い方</h1>

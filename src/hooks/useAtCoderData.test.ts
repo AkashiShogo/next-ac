@@ -53,13 +53,18 @@ describe("useAtCoderData", () => {
     expect(result.current.stats.A).toEqual({ ac: 2, trying: 0, todo: 0, total: 2 });
   });
 
-  // 現在の仕様。ID なしでも問題一覧を出す変更は #12 で行い、このテストも更新する
-  it("ID が無いときは提出 API を呼ばず、問題一覧も空で返す", async () => {
+  // #12: ID が無くても問題一覧を出す（すべて未着手）
+  it("ID が無いときは提出 API を呼ばず、全問題を未着手で返す", async () => {
     const { result } = renderHook(() => useAtCoderData(null), { wrapper });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     const calls = vi.mocked(fetch).mock.calls.map((c) => String(c[0]));
     expect(calls.some((u) => u.includes("submissions"))).toBe(false);
-    expect(result.current.tableData).toEqual([]);
+    expect(result.current.tableData).toHaveLength(2);
+    for (const id of ["abc100_a", "abc100_b", "abc100_c", "abc101_a"]) {
+      expect(statusOf(result.current, id)).toBe("TODO");
+    }
+    expect(result.current.stats.A).toEqual({ ac: 0, trying: 0, todo: 2, total: 2 });
+    expect(result.current.todo.A.map((p) => p.id)).toEqual(["abc100_a", "abc101_a"]);
   });
 
   it("Solved で暫定 AC にし、API が AC を返したら確定してバナーを出す", async () => {
