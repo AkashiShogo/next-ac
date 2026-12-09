@@ -60,14 +60,16 @@ export default function Home() {
 
   // ID が無くても最初から問題一覧を表示する（ID はヘッダーで任意入力 #12）
   return (
-    <div className="h-screen overflow-hidden bg-background">
+    // 高さは中身に合わせて伸び、足りなければページごとスクロールする（#23）
+    <div className="min-h-screen bg-background">
       <Header
         userId={userId}
         onChangeUserId={handleSetUserId}
         onReset={handleReset}
       />
 
-      <main className="mx-auto max-w-5xl px-4 py-2">
+      {/* 幅は画面いっぱい（#23） */}
+      <main className="px-4 py-2">
         {error && (
           <div className="mb-4 rounded-md bg-destructive/10 px-4 py-3 text-sm text-destructive">
             データの取得中にエラーが発生しました。しばらく待ってから再読み込みしてください。

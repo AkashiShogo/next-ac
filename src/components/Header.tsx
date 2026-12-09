@@ -28,7 +28,7 @@ export function Header({ userId, onChangeUserId, onReset }: Props) {
 
   return (
     <header className="border-b bg-background sticky top-0 z-10">
-      <div className="mx-auto max-w-5xl flex items-center justify-between gap-2 px-4 h-14">
+      <div className="flex items-center justify-between gap-2 px-4 h-14">
         <div className="flex shrink-0 items-center gap-4">
           <Link href="/" className="flex items-center gap-2 hover:opacity-80 shrink-0">
             <CoffeeACIcon size={28} />

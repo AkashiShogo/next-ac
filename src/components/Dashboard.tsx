@@ -112,21 +112,26 @@ function Section({
 
 export function Dashboard({ trying, todo, stats, onFocus }: Props) {
   return (
-    <div className="flex flex-col gap-4">
-      <StatsChart stats={stats} />
-      {/* やり残し */}
-      {trying.length > 0 && (
-        <Section
-          badge={<StatusCell label="WA" className="bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400" />}
-          title="In Progress"
-          count={trying.length}
-          empty="—"
-        >
-          {trying.map((p) => (
-            <ProblemLink key={p.id} problem={p} onClick={() => onFocus(p)} />
-          ))}
-        </Section>
-      )}
+    // 広い画面では2列（左：Progress・In Progress／右：Next）、狭い画面は縦並び（#23）
+    // 境目は xl（1280px）。lg（1024px）だと 1100px 前後で Next の問題名が切れるため
+    // grid の子は min-w-0 にして、中身の最小幅で横にはみ出さないようにする
+    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2 [&>*]:min-w-0">
+      <div className="flex flex-col gap-4">
+        <StatsChart stats={stats} />
+        {/* やり残し */}
+        {trying.length > 0 && (
+          <Section
+            badge={<StatusCell label="WA" className="bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400" />}
+            title="In Progress"
+            count={trying.length}
+            empty="—"
+          >
+            {trying.map((p) => (
+              <ProblemLink key={p.id} problem={p} onClick={() => onFocus(p)} />
+            ))}
+          </Section>
+        )}
+      </div>
 
       {/* 次の問題 */}
       <section className="rounded-lg border bg-card">
