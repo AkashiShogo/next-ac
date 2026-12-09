@@ -1,7 +1,7 @@
 "use client";
 
 import useSWR from "swr";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
   KenkoooProblem,
   KenkoooSubmission,
@@ -9,6 +9,19 @@ import type {
   ProblemModel,
   ProblemStatus,
 } from "@/lib/types";
+import {
+  loadSubmissionCache,
+  saveSubmissionCache,
+  syncSubmissions,
+  type StoredSubmission,
+} from "@/lib/submissionSync";
+
+const submissionsUrl = (userId: string, fromSecond: number) =>
+  `https://kenkoooo.com/atcoder/atcoder-api/v3/user/submissions?user=${encodeURIComponent(userId)}&from_second=${fromSecond}`;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+class SyncCancelled extends Error {}
 
 const jsonFetcher = (url: string) =>
   fetch(url).then((r) => {
@@ -18,7 +31,7 @@ const jsonFetcher = (url: string) =>
 
 function classifyStatus(
   problemId: string,
-  allSubs: KenkoooSubmission[]
+  allSubs: StoredSubmission[]
 ): ProblemStatus {
   const subs = allSubs.filter((s) => s.problem_id === problemId);
 
@@ -53,16 +66,44 @@ export function useAtCoderData(userId: string | null) {
     { revalidateOnFocus: false, dedupingInterval: 3_600_000 }
   );
 
-  // 全提出履歴（5分キャッシュ）
-  const { data: historicSubmissions, error: subsError } = useSWR<
-    KenkoooSubmission[]
-  >(
-    isReady
-      ? `https://kenkoooo.com/atcoder/atcoder-api/v3/user/submissions?user=${userId}&from_second=0`
-      : null,
-    jsonFetcher,
-    { revalidateOnFocus: false, dedupingInterval: 300_000 }
+  // 全提出履歴（#18）。API は1回に500件までなので、裏で順番に全件を取り、ブラウザに保存して次回は続きから取る
+  // 保存分があれば最初からそれを表示し、取得のたびに最新の内容へ置き換える
+  const cachedSubmissions = useMemo(
+    () => (userId ? loadSubmissionCache(userId)?.submissions ?? null : null),
+    [userId]
   );
+  const [synced, setSynced] = useState<{ userId: string; submissions: StoredSubmission[] } | null>(null);
+  const [syncError, setSyncError] = useState<{ userId: string; error: Error } | null>(null);
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    syncSubmissions({
+      userId,
+      cache: loadSubmissionCache(userId),
+      fetchPage: async (user, from) => {
+        if (cancelled) throw new SyncCancelled();
+        return jsonFetcher(submissionsUrl(user, from)) as Promise<KenkoooSubmission[]>;
+      },
+      sleep,
+      now: Date.now,
+      onProgress: (cache) => {
+        if (cancelled) return;
+        saveSubmissionCache(userId, cache);
+        setSynced({ userId, submissions: cache.submissions });
+      },
+    }).catch((e: unknown) => {
+      if (cancelled || e instanceof SyncCancelled) return;
+      setSyncError({ userId, error: e instanceof Error ? e : new Error(String(e)) });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  const historicSubmissions: StoredSubmission[] | undefined =
+    (synced?.userId === userId ? synced?.submissions : undefined) ?? cachedSubmissions ?? undefined;
+  const subsError = syncError?.userId === userId ? syncError.error : undefined;
 
   // 直近24時間の提出を30秒ポーリング（リアルタイム補完）
   // マウント時に1度だけ計算（遅延初期化はレンダーごとには実行されない）
@@ -82,7 +123,7 @@ export function useAtCoderData(userId: string | null) {
 
     // historicと直近をマージ（重複はIDで除去）
     const seenIds = new Set<number>();
-    const allSubs: KenkoooSubmission[] = [];
+    const allSubs: StoredSubmission[] = [];
     for (const s of [...(recentSubmissions ?? []), ...(historicSubmissions ?? [])]) {
       if (!seenIds.has(s.id)) {
         seenIds.add(s.id);
