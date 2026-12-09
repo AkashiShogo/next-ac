@@ -1,7 +1,7 @@
 "use client";
 
 import useSWR from "swr";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type {
   KenkoooProblem,
   KenkoooSubmission,
@@ -64,11 +64,8 @@ export function useAtCoderData(userId: string | null) {
   );
 
   // 直近24時間の提出を30秒ポーリング（リアルタイム補完）
-  const recentFrom = useMemo(
-    () => Math.floor(Date.now() / 1000) - 86_400,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [] // マウント時に1度だけ計算
-  );
+  // マウント時に1度だけ計算（遅延初期化はレンダーごとには実行されない）
+  const [recentFrom] = useState(() => Math.floor(Date.now() / 1000) - 86_400);
   const recentKey = isReady
     ? `https://kenkoooo.com/atcoder/atcoder-api/v3/user/submissions?user=${userId}&from_second=${recentFrom}`
     : null;
@@ -185,22 +182,23 @@ export function useAtCoderData(userId: string | null) {
 
   const [justConfirmed, setJustConfirmed] = useState(false);
 
-  // API が AC を返してきたら optimisticAcIds から削除
-  useEffect(() => {
-    if (optimisticAcIds.size === 0) return;
+  // API が AC を返してきたら optimisticAcIds から削除（effect ではなくレンダー中に調整する）
+  const confirmedIds = useMemo(() => {
+    if (optimisticAcIds.size === 0) return [];
     const allSubs = [...(recentSubmissions ?? []), ...(historicSubmissions ?? [])];
-    const confirmed = [...optimisticAcIds].filter((id) =>
+    return [...optimisticAcIds].filter((id) =>
       allSubs.some((s) => s.problem_id === id && s.result === "AC")
     );
-    if (confirmed.length > 0) {
-      setOptimisticAcIds((prev) => {
-        const next = new Set(prev);
-        confirmed.forEach((id) => next.delete(id));
-        return next;
-      });
-      setJustConfirmed(true);
-    }
   }, [recentSubmissions, historicSubmissions, optimisticAcIds]);
+  // 削除後は confirmedIds が空になるので、この更新は1回で止まる
+  if (confirmedIds.length > 0) {
+    setOptimisticAcIds((prev) => {
+      const next = new Set(prev);
+      confirmedIds.forEach((id) => next.delete(id));
+      return next;
+    });
+    setJustConfirmed(true);
+  }
 
   // 集中モード完了時に呼ぶ手動リフレッシュ（problem を渡すとオプティミスティック更新）
   const refresh = async (problem?: ProblemData) => {
