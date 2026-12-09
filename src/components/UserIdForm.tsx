@@ -9,9 +9,11 @@ interface Props {
   defaultValue?: string;
   isEdit?: boolean;
   onCancel?: () => void;
+  /** ヘッダーに常設するときは、ページを開いた瞬間にキーボードが出ないよう false にする */
+  autoFocus?: boolean;
 }
 
-export function UserIdForm({ onSubmit, defaultValue = "", isEdit, onCancel }: Props) {
+export function UserIdForm({ onSubmit, defaultValue = "", isEdit, onCancel, autoFocus = true }: Props) {
   const [value, setValue] = useState(defaultValue);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -30,7 +32,7 @@ export function UserIdForm({ onSubmit, defaultValue = "", isEdit, onCancel }: Pr
             onChange={(e) => setValue(e.target.value)}
             placeholder="AtCoder ID"
             className="h-7 rounded-md border border-input bg-background px-3 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring w-36"
-            autoFocus
+            autoFocus={autoFocus}
           />
           <Button type="submit" size="icon" className="h-7 w-7" title="保存">
             <Check className="h-3.5 w-3.5" />

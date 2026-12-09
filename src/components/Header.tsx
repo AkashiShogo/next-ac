@@ -10,7 +10,8 @@ import { CoffeeACIcon } from "./CoffeeACIcon";
 import { useHydrated } from "@/hooks/useHydrated";
 
 interface Props {
-  userId: string;
+  /** 未入力のときは null。ヘッダーに入力欄を常設する（#12） */
+  userId: string | null;
   onChangeUserId: (id: string) => void;
   onReset: () => void;
 }
@@ -57,7 +58,9 @@ export function Header({ userId, onChangeUserId, onReset }: Props) {
               {resolvedTheme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </Button>
           )}
-          {isEditing ? (
+          {!userId ? (
+            <UserIdForm onSubmit={handleSave} isEdit autoFocus={false} />
+          ) : isEditing ? (
             <UserIdForm
               onSubmit={handleSave}
               defaultValue={userId}
