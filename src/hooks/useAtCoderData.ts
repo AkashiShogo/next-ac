@@ -38,8 +38,9 @@ export function useAtCoderData(userId: string | null) {
   // ポーリングで上書きされないよう React state で管理するオプティミスティック AC
   const [optimisticAcIds, setOptimisticAcIds] = useState<Set<string>>(new Set());
 
+  // 問題一覧と難易度は自前の Route Handler 経由で取得する（ブラウザから直接だと CORS で失敗するため #17）
   const { data: allProblems, error: problemsError } = useSWR<KenkoooProblem[]>(
-    "https://kenkoooo.com/atcoder/resources/problems.json",
+    "/api/problems",
     jsonFetcher,
     { revalidateOnFocus: false, dedupingInterval: 3_600_000 }
   );
@@ -47,7 +48,7 @@ export function useAtCoderData(userId: string | null) {
   const { data: problemModels, error: modelsError } = useSWR<
     Record<string, ProblemModel>
   >(
-    "https://kenkoooo.com/atcoder/resources/problem-models.json",
+    "/api/problem-models",
     jsonFetcher,
     { revalidateOnFocus: false, dedupingInterval: 3_600_000 }
   );
