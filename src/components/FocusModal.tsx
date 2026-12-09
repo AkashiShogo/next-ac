@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import confetti from "canvas-confetti";
 import { Loader2 } from "lucide-react";
 import {
@@ -22,13 +22,15 @@ export function FocusModal({ problem, onClose, onComplete }: Props) {
   const [completing, setCompleting] = useState(false);
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
 
-  // 新しい問題が開かれたら状態をリセット
-  useEffect(() => {
+  // 新しい問題が開かれたら状態をリセット（前回の problem と比べ、レンダー中に調整する）
+  const [prevProblem, setPrevProblem] = useState(problem);
+  if (problem !== prevProblem) {
+    setPrevProblem(problem);
     if (problem) {
       setDoneMessage(null);
       setCompleting(false);
     }
-  }, [problem]);
+  }
 
   const MESSAGES = [
     "お疲れさまでした。",

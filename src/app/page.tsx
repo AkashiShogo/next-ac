@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Check, LayoutDashboard, TableProperties } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -11,31 +11,38 @@ import { TableView } from "@/components/TableView";
 import { Dashboard } from "@/components/Dashboard";
 import { FocusModal } from "@/components/FocusModal";
 import { useAtCoderData } from "@/hooks/useAtCoderData";
+import { useHydrated } from "@/hooks/useHydrated";
 import type { ProblemData } from "@/lib/types";
 
 const STORAGE_KEY = "atcoder_user_id";
 
-export default function Home() {
-  const [userId, setUserId] = useState<string | null>(null);
-  const [hydrated, setHydrated] = useState(false);
+// localStorage に保存したユーザー ID を読む外部ストア。書き込みはこのページの操作だけなので、通知もここから出す
+const storageListeners = new Set<() => void>();
+const subscribeStorage = (listener: () => void) => {
+  storageListeners.add(listener);
+  return () => {
+    storageListeners.delete(listener);
+  };
+};
+const notifyStorage = () => storageListeners.forEach((listener) => listener());
+const getStoredUserId = () => localStorage.getItem(STORAGE_KEY) || null;
+const getServerUserId = () => null;
 
-  useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) setUserId(stored);
-    setHydrated(true);
-  }, []);
+export default function Home() {
+  const userId = useSyncExternalStore(subscribeStorage, getStoredUserId, getServerUserId);
+  const hydrated = useHydrated();
 
   const handleSetUserId = (id: string) => {
     localStorage.setItem(STORAGE_KEY, id);
-    setUserId(id);
+    notifyStorage();
   };
 
   const handleReset = () => {
     localStorage.removeItem(STORAGE_KEY);
-    setUserId(null);
+    notifyStorage();
   };
 
-  const { isLoading, error, tableData, trying, todo, cleared, stats, refresh, justConfirmed, clearConfirmed } =
+  const { isLoading, error, tableData, trying, todo, stats, refresh, justConfirmed, clearConfirmed } =
     useAtCoderData(userId);
 
   useEffect(() => {

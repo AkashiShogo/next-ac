@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { BookOpen, RotateCcw, Sun, Moon } from "lucide-react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { UserIdForm } from "./UserIdForm";
 import { CoffeeACIcon } from "./CoffeeACIcon";
+import { useHydrated } from "@/hooks/useHydrated";
 
 interface Props {
   userId: string;
@@ -17,8 +18,7 @@ interface Props {
 export function Header({ userId, onChangeUserId, onReset }: Props) {
   const [isEditing, setIsEditing] = useState(false);
   const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useHydrated();
 
   const handleSave = (newId: string) => {
     onChangeUserId(newId);
