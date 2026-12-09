@@ -23,7 +23,7 @@ export function UserIdForm({ onSubmit, defaultValue = "", isEdit, onCancel, auto
   };
 
   return (
-    <form onSubmit={handleSubmit} className={isEdit ? "flex items-center gap-2" : "flex flex-col items-center gap-4"}>
+    <form onSubmit={handleSubmit} className={isEdit ? "flex min-w-0 items-center gap-2" : "flex flex-col items-center gap-4"}>
       {isEdit ? (
         <>
           <input
@@ -31,14 +31,14 @@ export function UserIdForm({ onSubmit, defaultValue = "", isEdit, onCancel, auto
             value={value}
             onChange={(e) => setValue(e.target.value)}
             placeholder="AtCoder ID"
-            className="h-7 rounded-md border border-input bg-background px-3 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring w-36"
+            className="h-7 rounded-md border border-input bg-background px-3 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring w-36 min-w-0"
             autoFocus={autoFocus}
           />
-          <Button type="submit" size="icon" className="h-7 w-7" title="保存">
+          <Button type="submit" size="icon" className="h-7 w-7 shrink-0" title="保存">
             <Check className="h-3.5 w-3.5" />
           </Button>
           {onCancel && (
-            <Button type="button" size="icon" variant="outline" className="h-7 w-7" title="キャンセル" onClick={onCancel}>
+            <Button type="button" size="icon" variant="outline" className="h-7 w-7 shrink-0" title="キャンセル" onClick={onCancel}>
               <X className="h-3.5 w-3.5" />
             </Button>
           )}
