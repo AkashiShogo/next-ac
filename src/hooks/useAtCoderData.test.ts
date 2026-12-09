@@ -18,7 +18,17 @@ const sub = (id: number, problem_id: string, result: string, epoch_second: numbe
 
 let submissions: KenkoooSubmission[] = [];
 
+/** 提出 API と同じく「from_second 以降を時刻順に最大500件」返す（#18） */
+const submissionsFrom = (url: string) => {
+  const from = Number(new URL(url).searchParams.get("from_second") ?? 0);
+  return [...submissions]
+    .sort((a, b) => a.epoch_second - b.epoch_second || a.id - b.id)
+    .filter((s) => s.epoch_second >= from)
+    .slice(0, 500);
+};
+
 beforeEach(() => {
+  localStorage.clear();
   submissions = [
     sub(1, "abc100_a", "AC", 1000), // 一発 AC
     sub(2, "abc100_b", "WA", 1100), // 挑戦中
@@ -28,7 +38,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     const body = url.startsWith("/api/problems") ? problems
       : url.startsWith("/api/problem-models") ? models
-      : submissions;
+      : submissionsFrom(url);
     return new Response(JSON.stringify(body), { status: 200 });
   }));
 });
@@ -77,8 +87,8 @@ describe("useAtCoderData", () => {
     expect(statusOf(result.current, "abc100_c")).toBe("AC_OPTIMISTIC");
     expect(result.current.justConfirmed).toBe(false);
 
-    // API が AC を返すようになったら確定
-    submissions = [...submissions, sub(5, "abc100_c", "AC", 2000)];
+    // API が AC を返すようになったら確定（直近24時間の取得で拾える時刻）
+    submissions = [...submissions, sub(5, "abc100_c", "AC", Math.floor(Date.now() / 1000))];
     await act(() => result.current.refresh());
     await waitFor(() => expect(result.current.justConfirmed).toBe(true));
     expect(statusOf(result.current, "abc100_c")).toBe("AC_ONESHOT");
@@ -86,4 +96,19 @@ describe("useAtCoderData", () => {
     act(() => result.current.clearConfirmed());
     expect(result.current.justConfirmed).toBe(false);
   });
+
+  // #18: 500件を超える提出も、裏で続きを取って反映する
+  it("提出が500件を超えても、2ページ目以降の AC を反映し、ブラウザに保存する", async () => {
+    submissions = [
+      ...Array.from({ length: 500 }, (_, i) => sub(100 + i, "abc100_b", "WA", 2000 + i)),
+      sub(9999, "abc100_c", "AC", 5000), // 2ページ目にしか無い AC
+    ];
+    const { result } = renderHook(() => useAtCoderData("tester"), { wrapper });
+    // 最初の500件で表示を始める
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    // 裏で続きを取り、2ページ目の AC が反映される
+    await waitFor(() => expect(statusOf(result.current, "abc100_c")).toBe("AC_ONESHOT"), { timeout: 4000 });
+    const saved = Object.keys(localStorage).filter((k) => k.includes("tester"));
+    expect(saved.length).toBeGreaterThan(0);
+  }, 8000);
 });

@@ -1,0 +1,142 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  FULL_RESYNC_MS,
+  MIN_INTERVAL_MS,
+  OVERLAP_SECONDS,
+  PAGE_SIZE,
+  loadSubmissionCache,
+  saveSubmissionCache,
+  syncSubmissions,
+  type SubmissionCache,
+} from "./submissionSync";
+import type { KenkoooSubmission } from "./types";
+
+// #18: 提出 API は「指定時刻以降を最大500件」返す。全件を順番に取り、ブラウザに保存して次回は続きから取る
+
+const DAY = 86_400;
+const sub = (id: number, epoch: number, problem_id = "abc100_a", result = "WA"): KenkoooSubmission => ({
+  id, epoch_second: epoch, problem_id, contest_id: problem_id.split("_")[0], result,
+  user_id: "tester", language: "Python", point: 0, length: 10,
+});
+const slim = (s: KenkoooSubmission) => ({
+  id: s.id, epoch_second: s.epoch_second, problem_id: s.problem_id, contest_id: s.contest_id, result: s.result,
+});
+
+/** API と同じく「from 以降を時刻順に最大500件」返す偽物 */
+const fakeApi = (all: KenkoooSubmission[]) =>
+  vi.fn(async (_user: string, from: number) =>
+    [...all].sort((a, b) => a.epoch_second - b.epoch_second || a.id - b.id)
+      .filter((s) => s.epoch_second >= from)
+      .slice(0, PAGE_SIZE));
+
+const run = (all: KenkoooSubmission[], cache: SubmissionCache | null, nowMs: number) => {
+  const fetchPage = fakeApi(all);
+  const sleep = vi.fn(async () => {});
+  const onProgress = vi.fn();
+  const result = syncSubmissions({ userId: "tester", cache, fetchPage, sleep, now: () => nowMs, onProgress });
+  return { result, fetchPage, sleep, onProgress };
+};
+
+describe("定数", () => {
+  it("API の仕様とドキュメントの注意に合わせる", () => {
+    expect(PAGE_SIZE).toBe(500);
+    expect(MIN_INTERVAL_MS).toBeGreaterThanOrEqual(1000);
+    expect(OVERLAP_SECONDS).toBe(7 * DAY);
+    expect(FULL_RESYNC_MS).toBe(7 * DAY * 1000);
+  });
+});
+
+describe("syncSubmissions：初回（保存なし）", () => {
+  // 1,200件 → 500 / 500 / 200 の3ページ
+  const all = Array.from({ length: 1200 }, (_, i) => sub(i + 1, 10_000 + i));
+
+  it("0 から取り始め、500件のあいだは続きを取り、500件未満で止まる", async () => {
+    const { result, fetchPage } = run(all, null, 1_000_000_000);
+    const cache = await result;
+    expect(fetchPage.mock.calls.map((c) => c[1])).toEqual([0, 10_499, 10_999]);
+    expect(cache.submissions).toHaveLength(1200);
+  });
+
+  it("ページの間は1秒以上空け、最初の取得の前には待たない", async () => {
+    const { result, sleep, fetchPage } = run(all, null, 1_000_000_000);
+    await result;
+    expect(sleep).toHaveBeenCalledTimes(fetchPage.mock.calls.length - 1);
+    for (const [ms] of sleep.mock.calls) expect(ms).toBeGreaterThanOrEqual(1000);
+  });
+
+  it("ページを取るたびに、それまでの分で途中経過を知らせる", async () => {
+    const { result, onProgress } = run(all, null, 1_000_000_000);
+    await result;
+    expect(onProgress.mock.calls.map((c) => (c[0] as SubmissionCache).submissions.length)).toEqual([500, 1000, 1200]);
+  });
+
+  it("ページの境界で同じ時刻の提出をとりこぼさず、重複も残さない", async () => {
+    // 499件目〜502件目が同じ時刻
+    const same = Array.from({ length: 600 }, (_, i) => sub(i + 1, i >= 498 && i <= 501 ? 20_000 : 10_000 + i + (i > 501 ? 20_000 : 0)));
+    const { result } = run(same, null, 1_000_000_000);
+    const cache = await result;
+    const ids = cache.submissions.map((s) => s.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toHaveLength(600);
+  });
+
+  it("ABC の提出だけを、必要な項目に絞って保存する", async () => {
+    const mixed = [sub(1, 100, "abc100_a", "AC"), sub(2, 200, "arc150_a", "AC"), sub(3, 300, "abc101_b", "WA")];
+    const { result } = run(mixed, null, 5_000_000);
+    const cache = await result;
+    expect(cache.submissions).toEqual([slim(mixed[0]), slim(mixed[2])]);
+    // 続きの起点は ABC 以外も含めた最後の時刻
+    expect(cache.lastEpoch).toBe(300);
+    expect(cache.fullSyncedAt).toBe(5_000_000);
+  });
+});
+
+describe("syncSubmissions：2回目以降（保存あり）", () => {
+  const nowMs = 100 * DAY * 1000;
+  const lastEpoch = 90 * DAY;
+  const cached: SubmissionCache = {
+    submissions: [slim(sub(1, 10 * DAY, "abc100_a", "AC")), slim(sub(2, lastEpoch, "abc100_b", "WA"))],
+    lastEpoch,
+    fullSyncedAt: nowMs - 1 * DAY * 1000, // 1日前に全件取得
+  };
+
+  it("最後の時刻から7日巻き戻して続きを取り、同じ提出は新しい内容で上書きする", async () => {
+    // id 2 がリジャッジで AC に、id 3 が新しい提出
+    const api = [sub(1, 10 * DAY, "abc100_a", "AC"), sub(2, lastEpoch, "abc100_b", "AC"), sub(3, lastEpoch + 10, "abc100_c", "AC")];
+    const { result, fetchPage } = run(api, cached, nowMs);
+    const cache = await result;
+    expect(fetchPage.mock.calls[0][1]).toBe(lastEpoch - 7 * DAY);
+    expect(cache.submissions.find((s) => s.id === 2)?.result).toBe("AC");
+    expect(cache.submissions.map((s) => s.id).sort()).toEqual([1, 2, 3]);
+    expect(cache.lastEpoch).toBe(lastEpoch + 10);
+    expect(cache.fullSyncedAt).toBe(cached.fullSyncedAt);
+  });
+
+  it("全件取得から7日以上たっていたら、0 から全件を取り直して入れ替える", async () => {
+    const stale = { ...cached, fullSyncedAt: nowMs - 8 * DAY * 1000 };
+    // id 1 は API から消えている
+    const api = [sub(2, lastEpoch, "abc100_b", "AC")];
+    const { result, fetchPage } = run(api, stale, nowMs);
+    const cache = await result;
+    expect(fetchPage.mock.calls[0][1]).toBe(0);
+    expect(cache.submissions.map((s) => s.id)).toEqual([2]);
+    expect(cache.fullSyncedAt).toBe(nowMs);
+  });
+});
+
+describe("loadSubmissionCache / saveSubmissionCache", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("ユーザーごとに保存して読み込める", () => {
+    const cache: SubmissionCache = { submissions: [slim(sub(1, 100))], lastEpoch: 100, fullSyncedAt: 1 };
+    saveSubmissionCache("tester", cache);
+    expect(loadSubmissionCache("tester")).toEqual(cache);
+    expect(loadSubmissionCache("other")).toBeNull();
+  });
+
+  it("壊れたデータは無かったことにする", () => {
+    saveSubmissionCache("tester", { submissions: [], lastEpoch: 0, fullSyncedAt: 0 });
+    for (const key of Object.keys(localStorage)) localStorage.setItem(key, "{broken");
+    expect(loadSubmissionCache("tester")).toBeNull();
+  });
+});
