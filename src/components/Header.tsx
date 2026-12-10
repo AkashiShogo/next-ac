@@ -1,13 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, RotateCcw, Sun, Moon } from "lucide-react";
+import { BookOpen, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { UserIdForm } from "./UserIdForm";
 import { CoffeeACIcon } from "./CoffeeACIcon";
-import { useHydrated } from "@/hooks/useHydrated";
+import { SettingsDialog } from "./SettingsDialog";
 
 interface Props {
   /** 未入力のときは null。ヘッダーに入力欄を常設する（#12） */
@@ -18,8 +17,6 @@ interface Props {
 
 export function Header({ userId, onChangeUserId, onReset }: Props) {
   const [isEditing, setIsEditing] = useState(false);
-  const { resolvedTheme, setTheme } = useTheme();
-  const mounted = useHydrated();
 
   const handleSave = (newId: string) => {
     onChangeUserId(newId);
@@ -48,17 +45,6 @@ export function Header({ userId, onChangeUserId, onReset }: Props) {
         </div>
 
         <div className="flex min-w-0 items-center gap-2">
-          {mounted && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 shrink-0"
-              onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-              title="テーマ切り替え"
-            >
-              {resolvedTheme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-            </Button>
-          )}
           {!userId ? (
             <UserIdForm onSubmit={handleSave} isEdit autoFocus={false} />
           ) : isEditing ? (
@@ -88,6 +74,8 @@ export function Header({ userId, onChangeUserId, onReset }: Props) {
               </Button>
             </>
           )}
+          {/* ダークモードなどの設定は歯車の小窓にまとめる（#26） */}
+          <SettingsDialog />
         </div>
       </div>
     </header>
