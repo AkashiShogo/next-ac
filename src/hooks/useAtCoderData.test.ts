@@ -97,6 +97,14 @@ describe("useAtCoderData", () => {
     expect(result.current.justConfirmed).toBe(false);
   });
 
+  // issue#32: ABC の問題を ADT で解いた提出（contest_id が adt_*）も、直近24時間より前の分を含めて反映する
+  it("ADT で出した AC も、直近24時間より前の提出を含めて AC として扱う", async () => {
+    submissions = [...submissions, { ...sub(10, "abc100_c", "AC", 1400), contest_id: "adt_easy_20261117_1" }];
+    const { result } = renderHook(() => useAtCoderData("tester"), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => expect(statusOf(result.current, "abc100_c")).toBe("AC_ONESHOT"));
+  });
+
   // #18: 500件を超える提出も、裏で続きを取って反映する
   it("提出が500件を超えても、2ページ目以降の AC を反映し、ブラウザに保存する", async () => {
     submissions = [

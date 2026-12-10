@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  CACHE_VERSION,
   FULL_RESYNC_MS,
   MIN_INTERVAL_MS,
   OVERLAP_SECONDS,
@@ -82,14 +83,16 @@ describe("syncSubmissions：初回（保存なし）", () => {
     expect(ids).toHaveLength(600);
   });
 
-  it("ABC の提出だけを、必要な項目に絞って保存する", async () => {
-    const mixed = [sub(1, 100, "abc100_a", "AC"), sub(2, 200, "arc150_a", "AC"), sub(3, 300, "abc101_b", "WA")];
+  // issue#32: ABC の問題は ADT や ARC（同時開催の回）からも提出されるため、コンテストで絞らずに全部保存する
+  it("ABC 以外のコンテストの提出も含めて全部を、必要な項目に絞って保存する", async () => {
+    const adt = { ...sub(2, 200, "abc100_b", "AC"), contest_id: "adt_easy_20261117_1" };
+    const mixed = [sub(1, 100, "abc100_a", "AC"), adt, sub(3, 300, "arc058_a", "AC"), sub(4, 400, "abc101_b", "WA")];
     const { result } = run(mixed, null, 5_000_000);
     const cache = await result;
-    expect(cache.submissions).toEqual([slim(mixed[0]), slim(mixed[2])]);
-    // 続きの起点は ABC 以外も含めた最後の時刻
-    expect(cache.lastEpoch).toBe(300);
+    expect(cache.submissions).toEqual(mixed.map(slim));
+    expect(cache.lastEpoch).toBe(400);
     expect(cache.fullSyncedAt).toBe(5_000_000);
+    expect(cache.version).toBe(CACHE_VERSION);
   });
 });
 
@@ -100,6 +103,7 @@ describe("syncSubmissions：2回目以降（保存あり）", () => {
     submissions: [slim(sub(1, 10 * DAY, "abc100_a", "AC")), slim(sub(2, lastEpoch, "abc100_b", "WA"))],
     lastEpoch,
     fullSyncedAt: nowMs - 1 * DAY * 1000, // 1日前に全件取得
+    version: CACHE_VERSION,
   };
 
   it("最後の時刻から7日巻き戻して続きを取り、同じ提出は新しい内容で上書きする", async () => {
@@ -124,20 +128,33 @@ describe("syncSubmissions：2回目以降（保存あり）", () => {
     expect(cache.submissions.map((s) => s.id)).toEqual([2]);
     expect(cache.fullSyncedAt).toBe(nowMs);
   });
+
+  // issue#32: 前の形の記録には ABC 以外のコンテストの提出が入っていないため、一度だけ全件を取り直す
+  it("前の形の記録（version が今と違う・無い）なら、全件取得から1日でも 0 から取り直す", async () => {
+    const { version: _omit, ...old } = cached;
+    void _omit;
+    const api = [sub(1, 10 * DAY, "abc100_a", "AC"), { ...sub(5, 20 * DAY, "abc100_c", "AC"), contest_id: "adt_all_1" }];
+    const { result, fetchPage } = run(api, old as SubmissionCache, nowMs);
+    const cache = await result;
+    expect(fetchPage.mock.calls[0][1]).toBe(0);
+    expect(cache.submissions.map((s) => s.id).sort()).toEqual([1, 5]);
+    expect(cache.version).toBe(CACHE_VERSION);
+    expect(cache.fullSyncedAt).toBe(nowMs);
+  });
 });
 
 describe("loadSubmissionCache / saveSubmissionCache", () => {
   beforeEach(() => localStorage.clear());
 
   it("ユーザーごとに保存して読み込める", () => {
-    const cache: SubmissionCache = { submissions: [slim(sub(1, 100))], lastEpoch: 100, fullSyncedAt: 1 };
+    const cache: SubmissionCache = { submissions: [slim(sub(1, 100))], lastEpoch: 100, fullSyncedAt: 1, version: CACHE_VERSION };
     saveSubmissionCache("tester", cache);
     expect(loadSubmissionCache("tester")).toEqual(cache);
     expect(loadSubmissionCache("other")).toBeNull();
   });
 
   it("壊れたデータは無かったことにする", () => {
-    saveSubmissionCache("tester", { submissions: [], lastEpoch: 0, fullSyncedAt: 0 });
+    saveSubmissionCache("tester", { submissions: [], lastEpoch: 0, fullSyncedAt: 0, version: CACHE_VERSION });
     for (const key of Object.keys(localStorage)) localStorage.setItem(key, "{broken");
     expect(loadSubmissionCache("tester")).toBeNull();
   });
