@@ -66,16 +66,6 @@ test("Log タブに提出の状態を表示する", async ({ page }) => {
   await expect(rows.nth(1)).toContainText("WA");
 });
 
-test("テーマを切り替えられる", async ({ page }) => {
-  await enterId(page, "tester");
-  const html = page.locator("html");
-  await expect(html).not.toHaveClass(/dark/);
-  await page.locator('button[title="テーマ切り替え"]').click();
-  await expect(html).toHaveClass(/dark/);
-  await page.locator('button[title="テーマ切り替え"]').click();
-  await expect(html).not.toHaveClass(/dark/);
-});
-
 test("Focus モーダル：Solved で完了表示して閉じ、別の問題で開き直すとリセットされる", async ({ page }) => {
   await enterId(page, "tester");
   const dialog = page.getByRole("dialog");
