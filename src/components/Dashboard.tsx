@@ -1,7 +1,7 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
-import type { ProblemData } from "@/lib/types";
+import { problemKey, type ProblemData } from "@/lib/types";
 import { StatsChart } from "@/components/StatsChart";
 
 interface StatEntry { ac: number; trying: number; todo: number; total: number; }
@@ -110,6 +110,7 @@ function Section({
   );
 }
 
+// 同じ問題が2つの ABC に載ることがあるため、key は problemKey（ABC の回／問題 id）で作る（issue#28）
 export function Dashboard({ trying, todo, stats, onFocus }: Props) {
   return (
     // 広い画面では2列（左：Progress・In Progress／右：Next）、狭い画面は縦並び（#23）
@@ -127,7 +128,7 @@ export function Dashboard({ trying, todo, stats, onFocus }: Props) {
             empty="—"
           >
             {trying.map((p) => (
-              <ProblemLink key={p.id} problem={p} onClick={() => onFocus(p)} />
+              <ProblemLink key={problemKey(p)} problem={p} onClick={() => onFocus(p)} />
             ))}
           </Section>
         )}
@@ -150,7 +151,7 @@ export function Dashboard({ trying, todo, stats, onFocus }: Props) {
                 ) : (
                   todo[idx].map((p) => (
                     <button
-                      key={p.id}
+                      key={problemKey(p)}
                       onClick={() => onFocus(p)}
                       className="w-full text-left px-3 py-1.5 text-xs hover:bg-muted transition-colors"
                       title={p.title}

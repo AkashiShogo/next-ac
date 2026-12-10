@@ -37,3 +37,6 @@ export interface ProblemData {
   status: ProblemStatus;
   url: string;
 }
+
+/** 画面で問題を見分ける key。同じ問題が2つの ABC に載ることがあるため、ABC の回と問題 id で作る（issue#28） */
+export const problemKey = (p: Pick<ProblemData, "contestId" | "id">) => `${p.contestId}/${p.id}`;
