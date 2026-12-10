@@ -17,6 +17,14 @@ interface ContestProblem {
 }
 
 /**
+ * ABC の A〜C 問題か。contest-problem.json のエントリにも problems.json のエントリにも使える。
+ * ただし problems.json の contest_id は使い回し先のことがあるため、判定には contest-problem.json を使う（issue#28）
+ */
+export function isTargetProblem(p: { contest_id: string; problem_index: string }): boolean {
+  return /^abc\d+$/.test(p.contest_id) && TARGET_INDEXES.has(p.problem_index.toUpperCase());
+}
+
+/**
  * kenkoooo の resources をサーバー側で取得する。
  * ブラウザから直接取ると CORS ヘッダーが付かない応答が返ることがあるため（#17）、Route Handler から中継する。
  */
@@ -41,8 +49,8 @@ export async function fetchTargetProblems(): Promise<KenkoooProblem[]> {
   const byId = new Map(problems.map((p) => [p.id, p]));
   const out: KenkoooProblem[] = [];
   for (const cp of contestProblems) {
+    if (!isTargetProblem(cp)) continue;
     const index = cp.problem_index.toUpperCase();
-    if (!/^abc\d+$/.test(cp.contest_id) || !TARGET_INDEXES.has(index)) continue;
     const p = byId.get(cp.problem_id);
     if (!p) continue;
     // title の頭の記号は使い回し先のものになっていることがあるため、ABC 側の記号で作り直す
