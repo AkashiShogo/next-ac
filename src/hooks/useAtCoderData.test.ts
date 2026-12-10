@@ -1,9 +1,12 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, configure, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SWRConfig } from "swr";
 import { createElement, type ReactNode } from "react";
 import { useAtCoderData } from "./useAtCoderData";
 import type { KenkoooSubmission } from "@/lib/types";
+
+// issue#30: 提出の API へのアクセスは前のアクセスから1.1秒空けるため、待つ上限を既定の1秒より長くする
+configure({ asyncUtilTimeout: 3000 });
 
 const problems = [
   { id: "abc100_a", contest_id: "abc100", problem_index: "A", title: "A100" },
@@ -17,6 +20,8 @@ const sub = (id: number, problem_id: string, result: string, epoch_second: numbe
 });
 
 let submissions: KenkoooSubmission[] = [];
+/** fetch が呼ばれた時刻（呼ばれた順） */
+let callTimes: number[] = [];
 
 /** 提出 API と同じく「from_second 以降を時刻順に最大500件」返す（#18） */
 const submissionsFrom = (url: string) => {
@@ -35,7 +40,9 @@ beforeEach(() => {
     sub(3, "abc101_a", "WA", 1200), // ペナルティ後 AC
     sub(4, "abc101_a", "AC", 1300),
   ];
+  callTimes = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    callTimes.push(Date.now());
     const body = url.startsWith("/api/problems") ? problems
       : url.startsWith("/api/problem-models") ? models
       : submissionsFrom(url);
@@ -43,6 +50,14 @@ beforeEach(() => {
   }));
 });
 afterEach(() => vi.unstubAllGlobals());
+
+const submissionUrls = () =>
+  vi.mocked(fetch).mock.calls.map((c) => String(c[0])).filter((u) => u.includes("/user/submissions"));
+const submissionCallTimes = () =>
+  vi.mocked(fetch).mock.calls
+    .map((c, i) => ({ url: String(c[0]), at: callTimes[i] }))
+    .filter((c) => c.url.includes("/user/submissions"))
+    .map((c) => c.at);
 
 // テストごとに SWR のキャッシュを分ける
 const wrapper = ({ children }: { children: ReactNode }) =>
@@ -103,6 +118,26 @@ describe("useAtCoderData", () => {
     const { result } = renderHook(() => useAtCoderData("tester"), { wrapper });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     await waitFor(() => expect(statusOf(result.current, "abc100_c")).toBe("AC_ONESHOT"));
+  });
+
+  // issue#30: API の決まり「アクセスの間は1秒以上空ける」を、全件の取得と直近の取得が重なっても守る
+  it("提出の API へのアクセスは、どこから呼んでも1秒以上空ける", async () => {
+    const { result } = renderHook(() => useAtCoderData("tester"), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    // 開いた直後は全件の取得と直近の取得の2つが出る
+    await waitFor(() => expect(submissionCallTimes()).toHaveLength(2));
+    const [a, b] = submissionCallTimes();
+    expect(b - a).toBeGreaterThanOrEqual(1000);
+  });
+
+  // issue#34: ID に URL で意味を持つ文字が入っても、そのままの ID として問い合わせる
+  it("ユーザー ID は、どの提出の取得でも URL 用にエンコードする", async () => {
+    const { result } = renderHook(() => useAtCoderData("a&b"), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => expect(submissionUrls()).toHaveLength(2));
+    for (const url of submissionUrls()) {
+      expect(new URL(url).searchParams.get("user")).toBe("a&b");
+    }
   });
 
   // #18: 500件を超える提出も、裏で続きを取って反映する
