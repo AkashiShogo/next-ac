@@ -143,6 +143,77 @@ describe("syncSubmissions：2回目以降（保存あり）", () => {
   });
 });
 
+// issue#37: 全件の取り直しの途中で、表示が古い提出だけに戻らないようにする
+describe("syncSubmissions：全件の取り直しの途中", () => {
+  const nowMs = 100 * DAY * 1000;
+  const lastEpoch = 90 * DAY;
+  const stale: SubmissionCache = {
+    // id 1 は API から消えている提出、id 2 はリジャッジで AC になる提出
+    submissions: [slim(sub(1, 5, "abc100_a", "AC")), slim(sub(2, lastEpoch, "abc100_b", "WA"))],
+    lastEpoch,
+    fullSyncedAt: nowMs - 8 * DAY * 1000,
+    version: CACHE_VERSION,
+  };
+  // 1ページ目は古い500件、2ページ目に id 2（AC）と新しい id 3
+  const api = [
+    ...Array.from({ length: 500 }, (_, i) => sub(100 + i, 10 + i, "abc101_a", "WA")),
+    sub(2, lastEpoch, "abc100_b", "AC"),
+    sub(3, lastEpoch + 10, "abc100_c", "AC"),
+  ];
+
+  it("途中経過は保存済みの記録と取った分を混ぜ、同じ提出は新しい内容で上書きする", async () => {
+    const { result, onProgress } = run(api, stale, nowMs);
+    await result;
+    const progress = onProgress.mock.calls.map((c) => c[0] as SubmissionCache);
+    // 1ページ目のあと：保存済みの id 1・2 が残っている
+    const first = progress[0].submissions;
+    expect(first.find((s) => s.id === 1)?.result).toBe("AC");
+    expect(first.find((s) => s.id === 2)?.result).toBe("WA");
+    expect(first).toHaveLength(502);
+  });
+
+  it("取り終えたら、取った分だけに置き換える（API から消えた提出は残さない）", async () => {
+    const { result, onProgress } = run(api, stale, nowMs);
+    const cache = await result;
+    expect(cache.submissions.some((s) => s.id === 1)).toBe(false);
+    expect(cache.submissions.find((s) => s.id === 2)?.result).toBe("AC");
+    expect(cache.submissions).toHaveLength(502);
+    // 最後の途中経過も、取り終えた内容と同じ
+    expect(onProgress.mock.calls.at(-1)![0]).toEqual(cache);
+    expect(cache.fullSyncedAt).toBe(nowMs);
+  });
+
+  it("途中経過では「全件を取った時刻」と版を更新しない（途中で止まったら、次に開いたとき取り直す）", async () => {
+    const fetchPage = vi.fn(async (_user: string, from: number) => {
+      if (from > 0) throw new Error("503");
+      return fakeApi(api)(_user, from);
+    });
+    const onProgress = vi.fn();
+    const old = { ...stale, fullSyncedAt: nowMs - 1 * DAY * 1000, version: undefined };
+    await expect(
+      syncSubmissions({ userId: "tester", cache: old, fetchPage, sleep: async () => {}, now: () => nowMs, onProgress })
+    ).rejects.toThrow("503");
+    const saved = onProgress.mock.calls.at(-1)![0] as SubmissionCache;
+    expect(saved.fullSyncedAt).toBe(old.fullSyncedAt);
+    expect(saved.version).toBeUndefined();
+  });
+
+  it("初回（保存なし）は取れた分から順に知らせ、途中では全件を取ったことにしない", async () => {
+    const fetchPage = vi.fn(async (_user: string, from: number) => {
+      if (from > 0) throw new Error("503");
+      return fakeApi(api)(_user, from);
+    });
+    const onProgress = vi.fn();
+    await expect(
+      syncSubmissions({ userId: "tester", cache: null, fetchPage, sleep: async () => {}, now: () => nowMs, onProgress })
+    ).rejects.toThrow("503");
+    const saved = onProgress.mock.calls.at(-1)![0] as SubmissionCache;
+    expect(saved.submissions).toHaveLength(500);
+    // 次に開いたとき、全件の取り直しになる
+    expect(nowMs - saved.fullSyncedAt).toBeGreaterThanOrEqual(FULL_RESYNC_MS);
+  });
+});
+
 describe("loadSubmissionCache / saveSubmissionCache", () => {
   beforeEach(() => localStorage.clear());
 
