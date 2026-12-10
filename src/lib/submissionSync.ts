@@ -6,6 +6,7 @@ import type { KenkoooSubmission } from "@/lib/types";
  * 提出 API は「指定時刻以降の提出を時刻順に最大500件」返す。全件を取るには、前のページの最後の時刻から
  * 次のページを順番に取るしかない（並列にはできない）。API のドキュメントに従い、アクセスの間は1秒以上空ける。
  * 取った提出はブラウザに保存し、次回は前回の続き（7日巻き戻し）から取る。7日ごとに全件を取り直す。
+ * ABC の問題は ADT や ARC（同時開催の回）からも提出されるため、コンテストで絞らずに全部保存する（issue#32）。
  */
 
 /** API が1回に返す最大件数 */
@@ -16,17 +17,24 @@ export const MIN_INTERVAL_MS = 1100;
 export const OVERLAP_SECONDS = 7 * 86_400;
 /** これより古い全件取得は、全件を取り直す */
 export const FULL_RESYNC_MS = 7 * 86_400 * 1000;
+/**
+ * 保存の形の版。変えると、次に開いたとき一度だけ全件を取り直す。
+ * 2: ABC 以外のコンテストの提出も保存する（issue#32。1 の記録には入っていない）
+ */
+export const CACHE_VERSION = 2;
 
 /** 保存する提出（判定に必要な項目だけ） */
 export type StoredSubmission = Pick<KenkoooSubmission, "id" | "epoch_second" | "problem_id" | "contest_id" | "result">;
 
 export interface SubmissionCache {
-  /** ABC の提出だけ */
+  /** 取得した提出すべて */
   submissions: StoredSubmission[];
-  /** 続きの起点（ABC 以外も含めて、取得した最後の提出の時刻） */
+  /** 続きの起点（取得した最後の提出の時刻） */
   lastEpoch: number;
   /** 最後に全件を取った時刻（ミリ秒） */
   fullSyncedAt: number;
+  /** 保存の形の版（CACHE_VERSION）。前の形の記録には無い */
+  version?: number;
 }
 
 interface SyncOptions {
@@ -39,8 +47,6 @@ interface SyncOptions {
   onProgress?: (cache: SubmissionCache) => void;
 }
 
-const isAbc = (s: Pick<KenkoooSubmission, "contest_id">) => /^abc\d+$/.test(s.contest_id);
-
 const toStored = (s: KenkoooSubmission): StoredSubmission => ({
   id: s.id,
   epoch_second: s.epoch_second,
@@ -50,14 +56,14 @@ const toStored = (s: KenkoooSubmission): StoredSubmission => ({
 });
 
 export async function syncSubmissions({ userId, cache, fetchPage, sleep, now, onProgress }: SyncOptions): Promise<SubmissionCache> {
-  const full = !cache || now() - cache.fullSyncedAt >= FULL_RESYNC_MS;
+  const full = !cache || cache.version !== CACHE_VERSION || now() - cache.fullSyncedAt >= FULL_RESYNC_MS;
   const byId = new Map<number, StoredSubmission>(full ? [] : cache.submissions.map((s) => [s.id, s]));
   let lastEpoch = full ? 0 : cache.lastEpoch;
   const fullSyncedAt = full ? now() : cache.fullSyncedAt;
   let from = full ? 0 : Math.max(0, cache.lastEpoch - OVERLAP_SECONDS);
 
   const seen = new Set<number>();
-  const snapshot = (): SubmissionCache => ({ submissions: [...byId.values()], lastEpoch, fullSyncedAt });
+  const snapshot = (): SubmissionCache => ({ submissions: [...byId.values()], lastEpoch, fullSyncedAt, version: CACHE_VERSION });
 
   for (let first = true; ; first = false) {
     if (!first) await sleep(MIN_INTERVAL_MS);
@@ -72,7 +78,7 @@ export async function syncSubmissions({ userId, cache, fetchPage, sleep, now, on
       seen.add(s.id);
       added++;
       // 同じ提出は新しい内容で上書きする（リジャッジ対策）
-      if (isAbc(s)) byId.set(s.id, toStored(s));
+      byId.set(s.id, toStored(s));
     }
     onProgress?.(snapshot());
 
