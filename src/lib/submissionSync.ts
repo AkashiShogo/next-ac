@@ -63,7 +63,23 @@ export async function syncSubmissions({ userId, cache, fetchPage, sleep, now, on
   let from = full ? 0 : Math.max(0, cache.lastEpoch - OVERLAP_SECONDS);
 
   const seen = new Set<number>();
+  /** 取り終えた内容 */
   const snapshot = (): SubmissionCache => ({ submissions: [...byId.values()], lastEpoch, fullSyncedAt, version: CACHE_VERSION });
+  /**
+   * 途中経過（issue#37）。全件の取り直しの途中は、保存済みの記録に取った分を重ねて、表示が古い提出だけに戻らないようにする。
+   * 「全件を取った時刻」と版は前のまま残し、途中で止まっても次に開いたとき取り直しからやり直す
+   */
+  const inProgress = (): SubmissionCache => {
+    if (!full) return snapshot();
+    const merged = new Map<number, StoredSubmission>((cache?.submissions ?? []).map((s) => [s.id, s]));
+    for (const [id, s] of byId) merged.set(id, s);
+    return {
+      submissions: [...merged.values()],
+      lastEpoch: Math.max(lastEpoch, cache?.lastEpoch ?? 0),
+      fullSyncedAt: cache?.fullSyncedAt ?? 0,
+      version: cache?.version,
+    };
+  };
 
   for (let first = true; ; first = false) {
     if (!first) await sleep(MIN_INTERVAL_MS);
@@ -80,10 +96,10 @@ export async function syncSubmissions({ userId, cache, fetchPage, sleep, now, on
       // 同じ提出は新しい内容で上書きする（リジャッジ対策）
       byId.set(s.id, toStored(s));
     }
-    onProgress?.(snapshot());
-
     // 500件未満なら最後のページ。新しい提出が無いときも止める（同じ時刻の提出が500件を超える場合の無限ループ防止）
-    if (page.length < PAGE_SIZE || added === 0) break;
+    const last = page.length < PAGE_SIZE || added === 0;
+    onProgress?.(last ? snapshot() : inProgress());
+    if (last) break;
     // 同じ時刻の提出を取りこぼさないよう、最後の時刻から（+1 しない）取り、重複は ID で除く
     from = pageLast;
   }
