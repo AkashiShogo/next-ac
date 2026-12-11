@@ -94,3 +94,35 @@ describe("FocusModal：確認が失敗したとき", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+// issue#44: 確認中に閉じて同じ問題を開き直したとき、前の確認の完了で閉じない
+describe("FocusModal：確認中に閉じて同じ問題を開き直したとき", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it("前の確認が終わっても、開き直した小窓は閉じず、問題の窓も閉じない", async () => {
+    let finish = () => {};
+    const onComplete = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const onClose = vi.fn();
+    const onSolvedClose = vi.fn();
+    const target = problem("abc100_a");
+    const view = (p: ProblemData | null) => createElement(FocusModal, { problem: p, onClose, onComplete, onSolvedClose });
+    const { rerender } = render(view(target));
+
+    fireEvent.click(screen.getByRole("button", { name: "Solved" }));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    rerender(view(null));
+    rerender(view(target));
+    await act(async () => {
+      finish();
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+
+    expect(onSolvedClose).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Solved" })).toBeTruthy();
+  });
+});
