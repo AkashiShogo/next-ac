@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import confetti from "canvas-confetti";
 import { Loader2 } from "lucide-react";
 import {
@@ -32,6 +32,18 @@ export function FocusModal({ problem, onClose, onComplete }: Props) {
     }
   }
 
+  // Solved のあと2秒で閉じる。自分で閉じたときや別の問題に切り替わったとき（doneMessage が消える）は取り消す（issue#31）
+  // onClose は親の描画のたびに作り直されるため、タイマーは張り直さず、最新の onClose を呼ぶ
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    if (!doneMessage) return;
+    const timer = setTimeout(() => onCloseRef.current(), 2000);
+    return () => clearTimeout(timer);
+  }, [doneMessage]);
+
   const MESSAGES = [
     "お疲れさまでした。",
     "着実に積み上がっています。",
@@ -60,7 +72,6 @@ export function FocusModal({ problem, onClose, onComplete }: Props) {
     fireConfetti();
     const msg = MESSAGES[Math.floor(Math.random() * MESSAGES.length)];
     setDoneMessage(msg);
-    setTimeout(onClose, 2000);
   };
 
   const handleOpenChange = (open: boolean) => {
