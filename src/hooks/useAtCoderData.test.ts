@@ -140,6 +140,26 @@ describe("useAtCoderData", () => {
     }
   });
 
+  // issue#33: 開いた時刻で起点を固定すると、開きっぱなしで提出が500件を超えたとき新しい提出が返ってこなくなる
+  it("開きっぱなしでも、直近の取得はそのたびに「いまから24時間前」を起点にする", async () => {
+    const { result } = renderHook(() => useAtCoderData("tester"), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => expect(submissionUrls()).toHaveLength(2));
+    // 2日後に取り直す
+    const later = Date.now() + 2 * 86_400_000;
+    const spy = vi.spyOn(Date, "now").mockReturnValue(later);
+    try {
+      await act(() => result.current.refresh());
+      // 全件の取得は 0 から、直近の取得はそれより後から
+      const recentFroms = submissionUrls()
+        .map((u) => Number(new URL(u).searchParams.get("from_second")))
+        .filter((from) => from > 0);
+      expect(recentFroms.at(-1)).toBe(Math.floor(later / 1000) - 86_400);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   // #18: 500件を超える提出も、裏で続きを取って反映する
   it("提出が500件を超えても、2ページ目以降の AC を反映し、ブラウザに保存する", async () => {
     submissions = [
