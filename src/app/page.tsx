@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useSyncExternalStore } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { LayoutDashboard, TableProperties } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Header } from "@/components/Header";
@@ -8,6 +8,7 @@ import { TableView } from "@/components/TableView";
 import { Dashboard } from "@/components/Dashboard";
 import { FocusModal } from "@/components/FocusModal";
 import { useAtCoderData } from "@/hooks/useAtCoderData";
+import { useCloseProblemWindow } from "@/hooks/useCloseProblemWindow";
 import { useHydrated } from "@/hooks/useHydrated";
 import type { ProblemData } from "@/lib/types";
 
@@ -50,8 +51,14 @@ export default function Home() {
 
   const [focusProblem, setFocusProblem] = useState<ProblemData | null>(null);
 
+  const [closeWindow] = useCloseProblemWindow();
+  // 設定がオンのときに開いた、直近の問題の窓（issue#44）
+  const problemWindow = useRef<Window | null>(null);
+
   const handleFocus = (problem: ProblemData) => {
-    window.open(problem.url, "_blank", "noopener,noreferrer,width=1200,height=800");
+    // 閉じるには opener を残して開く必要がある。開いた先からこのタブを操作できるようになるため、設定がオンの人だけにする
+    const features = closeWindow ? "width=1200,height=800" : "noopener,noreferrer,width=1200,height=800";
+    problemWindow.current = window.open(problem.url, "_blank", features);
     setFocusProblem(problem);
   };
 
@@ -110,6 +117,7 @@ export default function Home() {
         problem={focusProblem}
         onClose={() => setFocusProblem(null)}
         onComplete={refresh}
+        onSolvedClose={() => problemWindow.current?.close()}
       />
 
       {justConfirmed && (

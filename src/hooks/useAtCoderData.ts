@@ -250,7 +250,10 @@ export function useAtCoderData(userId: string | null) {
       // React state に記録 → ポーリングで上書きされても AC を維持
       setOptimisticAcIds((prev) => new Set([...prev, problem.id]));
     }
-    await mutateRecent();
+    if (!userId) return;
+    // 引数なしの mutate() は取得に失敗しても例外を投げない。取得そのものを渡して、失敗を呼び出し元へ伝える（issue#44）
+    const url = submissionsUrl(userId, Math.floor(Date.now() / 1000) - RECENT_WINDOW_SECONDS);
+    await mutateRecent(submissionsFetcher(url), { revalidate: false });
   };
 
   return { isLoading, error, tableData, trying, todo, stats, refresh, justConfirmed, clearConfirmed: () => setJustConfirmed(false) };
