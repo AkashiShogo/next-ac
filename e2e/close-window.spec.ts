@@ -34,7 +34,10 @@ async function openProblem(context: BrowserContext, page: Page, title: string) {
 const openerIsNull = (popup: Page) => popup.evaluate(() => window.opener === null);
 
 test.beforeEach(async ({ context, page }) => {
+  // mockApi は window.open を空にする。このファイルは窓そのものを確かめるので、元の関数を控えて戻す
+  await page.addInitScript(() => { Object.assign(window, { originalOpen: window.open }); });
   await mockApi(page);
+  await page.addInitScript(() => { window.open = (window as unknown as { originalOpen: typeof window.open }).originalOpen; });
   // 問題のページは本物の AtCoder に取りに行かない
   await context.route("https://atcoder.jp/**", (route) => route.fulfill({ contentType: "text/html", body: "<p>problem</p>" }));
 });
