@@ -21,6 +21,9 @@ import { createRateLimiter } from "@/lib/rateLimit";
 const submissionsUrl = (userId: string, fromSecond: number) =>
   `https://kenkoooo.com/atcoder/atcoder-api/v3/user/submissions?user=${encodeURIComponent(userId)}&from_second=${fromSecond}`;
 
+/** 直近の取得で見る幅（24時間） */
+const RECENT_WINDOW_SECONDS = 86_400;
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 class SyncCancelled extends Error {}
@@ -115,12 +118,11 @@ export function useAtCoderData(userId: string | null) {
   const subsError = syncError?.userId === userId ? syncError.error : undefined;
 
   // 直近24時間の提出を30秒ポーリング（リアルタイム補完）
-  // マウント時に1度だけ計算（遅延初期化はレンダーごとには実行されない）
-  const [recentFrom] = useState(() => Math.floor(Date.now() / 1000) - 86_400);
-  const recentKey = userId ? submissionsUrl(userId, recentFrom) : null;
+  // 起点は取るたびに「いまから24時間前」にする。開いた時刻で固定すると、開きっぱなしで提出が500件を超えたとき
+  // 新しい提出が返ってこなくなるため（issue#33）。URL はキーに入れず、取るときに組み立てる
   const { data: recentSubmissions, mutate: mutateRecent } = useSWR<KenkoooSubmission[]>(
-    recentKey,
-    submissionsFetcher,
+    userId ? ["recent-submissions", userId] : null,
+    ([, id]: [string, string]) => submissionsFetcher(submissionsUrl(id, Math.floor(Date.now() / 1000) - RECENT_WINDOW_SECONDS)),
     { refreshInterval: 30_000 }
   );
 
