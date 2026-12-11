@@ -6,8 +6,11 @@ const STORAGE_KEY = "next_ac_close_problem_window";
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
+  // 別のタブでの変更は storage イベントで届く。オフにしたのに opener を残して開かないようにする
+  window.addEventListener("storage", listener);
   return () => {
     listeners.delete(listener);
+    window.removeEventListener("storage", listener);
   };
 };
 const getSnapshot = () => localStorage.getItem(STORAGE_KEY) === "1";

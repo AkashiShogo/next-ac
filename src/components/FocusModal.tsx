@@ -38,12 +38,15 @@ export function FocusModal({ problem, onClose, onComplete, onSolvedClose }: Prop
   // onClose は親の描画のたびに作り直されるため、タイマーは張り直さず、最新の onClose を呼ぶ
   const onCloseRef = useRef(onClose);
   const onSolvedCloseRef = useRef(onSolvedClose);
-  const problemRef = useRef(problem);
   useEffect(() => {
     onCloseRef.current = onClose;
     onSolvedCloseRef.current = onSolvedClose;
-    problemRef.current = problem;
-  }, [onClose, onSolvedClose, problem]);
+  }, [onClose, onSolvedClose]);
+  // 開く・閉じる・切り替えるたびに増える番号。同じ問題を開き直しても、前の確認と区別できる
+  const openCountRef = useRef(0);
+  useEffect(() => {
+    openCountRef.current += 1;
+  }, [problem]);
   useEffect(() => {
     if (!doneMessage) return;
     const timer = setTimeout(() => {
@@ -75,6 +78,7 @@ export function FocusModal({ problem, onClose, onComplete, onSolvedClose }: Prop
   };
 
   const handleComplete = async () => {
+    const openCount = openCountRef.current;
     setCompleting(true);
     try {
       await onComplete(problem ?? undefined);
@@ -86,7 +90,7 @@ export function FocusModal({ problem, onClose, onComplete, onSolvedClose }: Prop
     }
     fireConfetti();
     // 確認中に手で閉じた・別の問題に切り替えた場合は、自動で閉じる流れに入らない（issue#44）
-    if (problemRef.current !== problem) return;
+    if (openCountRef.current !== openCount) return;
     const msg = MESSAGES[Math.floor(Math.random() * MESSAGES.length)];
     setDoneMessage(msg);
   };
