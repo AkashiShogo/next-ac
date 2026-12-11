@@ -13,8 +13,10 @@ import {
   loadSubmissionCache,
   saveSubmissionCache,
   syncSubmissions,
+  MIN_INTERVAL_MS,
   type StoredSubmission,
 } from "@/lib/submissionSync";
+import { createRateLimiter } from "@/lib/rateLimit";
 
 const submissionsUrl = (userId: string, fromSecond: number) =>
   `https://kenkoooo.com/atcoder/atcoder-api/v3/user/submissions?user=${encodeURIComponent(userId)}&from_second=${fromSecond}`;
@@ -28,6 +30,11 @@ const jsonFetcher = (url: string) =>
     if (!r.ok) throw new Error(`fetch failed: ${url}`);
     return r.json();
   });
+
+// 提出 API へのアクセスはすべてここを通す。全件の取得と直近の取得が重なっても、間を1秒以上空ける（issue#30）
+const submissionsLimiter = createRateLimiter(MIN_INTERVAL_MS);
+const submissionsFetcher = (url: string) =>
+  submissionsLimiter(() => jsonFetcher(url) as Promise<KenkoooSubmission[]>);
 
 function classifyStatus(
   problemId: string,
@@ -81,10 +88,12 @@ export function useAtCoderData(userId: string | null) {
     syncSubmissions({
       userId,
       cache: loadSubmissionCache(userId),
-      fetchPage: async (user, from) => {
-        if (cancelled) throw new SyncCancelled();
-        return jsonFetcher(submissionsUrl(user, from)) as Promise<KenkoooSubmission[]>;
-      },
+      fetchPage: (user, from) =>
+        submissionsLimiter(() => {
+          // 順番待ちのあいだに画面が閉じたら、アクセスせずにやめる
+          if (cancelled) return Promise.reject(new SyncCancelled());
+          return jsonFetcher(submissionsUrl(user, from)) as Promise<KenkoooSubmission[]>;
+        }),
       sleep,
       now: Date.now,
       onProgress: (cache) => {
@@ -108,12 +117,10 @@ export function useAtCoderData(userId: string | null) {
   // 直近24時間の提出を30秒ポーリング（リアルタイム補完）
   // マウント時に1度だけ計算（遅延初期化はレンダーごとには実行されない）
   const [recentFrom] = useState(() => Math.floor(Date.now() / 1000) - 86_400);
-  const recentKey = isReady
-    ? `https://kenkoooo.com/atcoder/atcoder-api/v3/user/submissions?user=${userId}&from_second=${recentFrom}`
-    : null;
+  const recentKey = userId ? submissionsUrl(userId, recentFrom) : null;
   const { data: recentSubmissions, mutate: mutateRecent } = useSWR<KenkoooSubmission[]>(
     recentKey,
-    jsonFetcher,
+    submissionsFetcher,
     { refreshInterval: 30_000 }
   );
 
