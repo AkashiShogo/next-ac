@@ -75,3 +75,22 @@ describe("FocusModal：Solved のあとの自動で閉じる動き", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+// issue#35: 確認が例外で失敗しても、Checking... のまま押せなくならない
+describe("FocusModal：確認が失敗したとき", () => {
+  afterEach(() => cleanup());
+
+  it("onComplete が例外を投げたら Solved に戻して押せるようにし、完了の表示は出さず、閉じない", async () => {
+    const onClose = vi.fn();
+    const onComplete = vi.fn(async () => {
+      throw new Error("503");
+    });
+    render(createElement(FocusModal, { problem: problem("abc100_a"), onClose, onComplete }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Solved" }));
+    });
+    const button = screen.getByRole("button", { name: "Solved" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});

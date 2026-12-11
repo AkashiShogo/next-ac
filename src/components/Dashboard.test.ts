@@ -30,7 +30,6 @@ describe("Dashboard：同じ問題が2つの ABC にあるとき", () => {
         trying: [shared("abc300", "B", "TRYING"), shared("abc301", "A", "TRYING")],
         todo: { A: [shared("abc302", "A", "TODO"), shared("abc303", "A", "TODO")], B: [], C: [] },
         stats: { A: stat, B: stat, C: stat },
-        onRefresh: async () => {},
         onFocus: () => {},
       })
     );
