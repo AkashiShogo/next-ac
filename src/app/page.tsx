@@ -92,7 +92,7 @@ export default function Home() {
             {isLoading ? (
               <LoadingState message="提出データを読み込み中..." />
             ) : (
-              <Dashboard trying={trying} todo={todo} stats={stats} onRefresh={refresh} onFocus={handleFocus} />
+              <Dashboard trying={trying} todo={todo} stats={stats} onFocus={handleFocus} />
             )}
           </TabsContent>
 

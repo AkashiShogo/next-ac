@@ -67,8 +67,14 @@ export function FocusModal({ problem, onClose, onComplete }: Props) {
 
   const handleComplete = async () => {
     setCompleting(true);
-    await onComplete(problem ?? undefined);
-    setCompleting(false);
+    try {
+      await onComplete(problem ?? undefined);
+    } catch {
+      // 確認に失敗したら Solved に戻し、もう一度押せるようにする（issue#35）
+      return;
+    } finally {
+      setCompleting(false);
+    }
     fireConfetti();
     const msg = MESSAGES[Math.floor(Math.random() * MESSAGES.length)];
     setDoneMessage(msg);

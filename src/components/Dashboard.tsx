@@ -3,6 +3,7 @@
 import { Badge } from "@/components/ui/badge";
 import { problemKey, type ProblemData } from "@/lib/types";
 import { StatsChart } from "@/components/StatsChart";
+import { STATUS_COLOR } from "@/lib/status";
 
 interface StatEntry { ac: number; trying: number; todo: number; total: number; }
 
@@ -10,7 +11,6 @@ interface Props {
   trying: ProblemData[];
   todo: { A: ProblemData[]; B: ProblemData[]; C: ProblemData[] };
   stats: { A: StatEntry; B: StatEntry; C: StatEntry };
-  onRefresh: () => Promise<void>;
   onFocus: (problem: ProblemData) => void;
 }
 
@@ -30,33 +30,14 @@ function ProblemLink({
   onClick,
 }: {
   problem: ProblemData;
-  onClick?: () => void;
+  onClick: () => void;
 }) {
   const diffLabel = formatDifficulty(problem.difficulty);
 
-  if (onClick) {
-    return (
-      <button
-        onClick={onClick}
-        className="w-full flex items-center justify-between rounded-md px-3 py-2 text-sm hover:bg-muted transition-colors cursor-pointer text-left"
-      >
-        <span className="font-mono text-xs text-muted-foreground w-24 shrink-0">
-          {formatContestLabel(problem.contestId)}
-        </span>
-        <span className="flex-1 truncate">{problem.title}</span>
-        {diffLabel !== null && (
-          <span className="ml-2 text-xs text-muted-foreground shrink-0">{diffLabel}</span>
-        )}
-      </button>
-    );
-  }
-
   return (
-    <a
-      href={problem.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="flex items-center justify-between rounded-md px-3 py-2 text-sm hover:bg-muted transition-colors cursor-pointer"
+    <button
+      onClick={onClick}
+      className="w-full flex items-center justify-between rounded-md px-3 py-2 text-sm hover:bg-muted transition-colors cursor-pointer text-left"
     >
       <span className="font-mono text-xs text-muted-foreground w-24 shrink-0">
         {formatContestLabel(problem.contestId)}
@@ -65,7 +46,7 @@ function ProblemLink({
       {diffLabel !== null && (
         <span className="ml-2 text-xs text-muted-foreground shrink-0">{diffLabel}</span>
       )}
-    </a>
+    </button>
   );
 }
 
@@ -122,7 +103,7 @@ export function Dashboard({ trying, todo, stats, onFocus }: Props) {
         {/* やり残し */}
         {trying.length > 0 && (
           <Section
-            badge={<StatusCell label="WA" className="bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400" />}
+            badge={<StatusCell label="WA" className={STATUS_COLOR.TRYING} />}
             title="In Progress"
             count={trying.length}
             empty="—"

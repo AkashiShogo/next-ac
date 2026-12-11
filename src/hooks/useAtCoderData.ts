@@ -219,14 +219,6 @@ export function useAtCoderData(userId: string | null) {
     };
   }, [problems]);
 
-  const cleared = useMemo(
-    () =>
-      problems.filter(
-        (p) => p.status === "AC_ONESHOT" || p.status === "AC_PENALTY"
-      ),
-    [problems]
-  );
-
   const isLoading =
     !allProblems || !problemModels || (isReady && !historicSubmissions);
 
@@ -261,5 +253,5 @@ export function useAtCoderData(userId: string | null) {
     await mutateRecent();
   };
 
-  return { isLoading, error, tableData, trying, todo, cleared, stats, refresh, justConfirmed, clearConfirmed: () => setJustConfirmed(false) };
+  return { isLoading, error, tableData, trying, todo, stats, refresh, justConfirmed, clearConfirmed: () => setJustConfirmed(false) };
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, Check, PanelRight } from "lucide-react";
 import { CoffeeACIcon } from "@/components/CoffeeACIcon";
+import { STATUS_COLOR } from "@/lib/status";
 
 export const metadata = {
   title: "Guide | Next-AC",
@@ -50,8 +51,8 @@ export default function GuidePage() {
         {[
           {
             step: "01",
-            title: "IDを入力する",
-            lines: ["AtCoder ID を入力するだけ。", "登録不要。"],
+            title: "ID を入力する（任意）",
+            lines: ["ID なしでも問題の一覧を見られる。", "入れると、解いた問題に色がつく。"],
           },
           {
             step: "02",
@@ -94,10 +95,10 @@ export default function GuidePage() {
         <p className="text-sm font-semibold">ステータスの見方</p>
         <div className="space-y-3">
           {[
-            { cell: "–",   cellClass: "bg-zinc-100 text-zinc-500",                                       label: "未着手" },
-            { cell: "WA",  cellClass: "bg-red-100 text-red-600",                                         label: "挑戦中 — AC なし" },
-            { cell: "AC",  cellClass: "bg-green-100 text-green-600",                                     label: "クリア" },
-            { cell: "AC",  cellClass: "bg-green-50 text-green-500 border border-dashed border-green-300", label: "クリア（確認中）" },
+            { cell: "–",  cellClass: STATUS_COLOR.TODO,          label: "未着手" },
+            { cell: "WA", cellClass: STATUS_COLOR.TRYING,        label: "挑戦中 — AC なし" },
+            { cell: "AC", cellClass: STATUS_COLOR.AC_ONESHOT,    label: "クリア" },
+            { cell: "AC", cellClass: STATUS_COLOR.AC_OPTIMISTIC, label: "クリア（確認中）" },
           ].map(({ cell, cellClass, label }) => (
             <div key={label} className="flex items-center gap-3 text-sm">
               <span className={`inline-block w-10 rounded px-2 py-1 text-center text-xs font-medium shrink-0 ${cellClass}`}>
