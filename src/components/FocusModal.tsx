@@ -16,9 +16,11 @@ interface Props {
   problem: ProblemData | null;
   onClose: () => void;
   onComplete: (problem?: ProblemData) => Promise<void>;
+  /** Solved のあと自動で閉じるときだけ呼ぶ。手で閉じたときは呼ばない（issue#44） */
+  onSolvedClose?: () => void;
 }
 
-export function FocusModal({ problem, onClose, onComplete }: Props) {
+export function FocusModal({ problem, onClose, onComplete, onSolvedClose }: Props) {
   const [completing, setCompleting] = useState(false);
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
 
@@ -35,12 +37,19 @@ export function FocusModal({ problem, onClose, onComplete }: Props) {
   // Solved のあと2秒で閉じる。自分で閉じたときや別の問題に切り替わったとき（doneMessage が消える）は取り消す（issue#31）
   // onClose は親の描画のたびに作り直されるため、タイマーは張り直さず、最新の onClose を呼ぶ
   const onCloseRef = useRef(onClose);
+  const onSolvedCloseRef = useRef(onSolvedClose);
+  const problemRef = useRef(problem);
   useEffect(() => {
     onCloseRef.current = onClose;
-  }, [onClose]);
+    onSolvedCloseRef.current = onSolvedClose;
+    problemRef.current = problem;
+  }, [onClose, onSolvedClose, problem]);
   useEffect(() => {
     if (!doneMessage) return;
-    const timer = setTimeout(() => onCloseRef.current(), 2000);
+    const timer = setTimeout(() => {
+      onSolvedCloseRef.current?.();
+      onCloseRef.current();
+    }, 2000);
     return () => clearTimeout(timer);
   }, [doneMessage]);
 
@@ -76,6 +85,8 @@ export function FocusModal({ problem, onClose, onComplete }: Props) {
       setCompleting(false);
     }
     fireConfetti();
+    // 確認中に手で閉じた・別の問題に切り替えた場合は、自動で閉じる流れに入らない（issue#44）
+    if (problemRef.current !== problem) return;
     const msg = MESSAGES[Math.floor(Math.random() * MESSAGES.length)];
     setDoneMessage(msg);
   };
